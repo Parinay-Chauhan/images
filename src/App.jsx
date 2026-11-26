@@ -23,15 +23,15 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#07090e] text-slate-100 p-4 sm:p-6 lg:p-8">
-      {/* Pure Image Showcase - Lightning-fast async rendering */}
+    <div className="min-h-screen bg-[#07090e] text-slate-100 p-2 sm:p-6 lg:p-8">
+      {/* Pure Image Showcase - Fully Mobile Responsive Masonry */}
       <main className="max-w-7xl mx-auto">
-        <div className="columns-1 sm:columns-2 lg:columns-3 gap-6 space-y-6">
+        <div className="columns-1 sm:columns-2 lg:columns-3 gap-3 sm:gap-6 space-y-3 sm:space-y-6">
           {images.map((image, idx) => (
             <div key={image.id} className="break-inside-avoid">
               <div 
                 onClick={() => setActiveLightboxImage(image)}
-                className="group relative rounded-2xl overflow-hidden bg-[#0c101a] border border-white/5 hover:border-white/20 cursor-pointer transition-all duration-300 hover:shadow-2xl"
+                className="group relative rounded-xl sm:rounded-2xl overflow-hidden bg-[#0c101a] border border-white/5 hover:border-white/20 active:scale-[0.99] cursor-pointer transition-all duration-300 hover:shadow-2xl"
               >
                 {/* Instant High-DPI preview */}
                 <img

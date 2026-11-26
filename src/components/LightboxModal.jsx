@@ -4,18 +4,12 @@ import {
   ZoomIn, 
   ZoomOut, 
   RotateCw, 
-  Maximize, 
   Download, 
   ChevronLeft, 
   ChevronRight, 
   Info, 
-  Sparkles,
   Camera,
-  Layers,
-  FileText,
-  Calendar,
-  Check,
-  Minimize2
+  Maximize2
 } from 'lucide-react';
 
 export default function LightboxModal({
@@ -36,14 +30,18 @@ export default function LightboxModal({
   const [showInfo, setShowInfo] = useState(false);
   const [actualPixelsMode, setActualPixelsMode] = useState(false);
 
+  // Touch tracking for mobile swipe & pan
+  const touchStartRef = useRef({ x: 0, y: 0 });
+  const lastTapRef = useRef(0);
   const containerRef = useRef(null);
 
-  // Reset viewport state whenever image changes
+  // Reset viewport state on photo change
   useEffect(() => {
     setZoom(1);
     setRotation(0);
     setPosition({ x: 0, y: 0 });
     setActualPixelsMode(false);
+    setShowInfo(false);
   }, [image?.id]);
 
   // Keyboard navigation & zoom
@@ -71,8 +69,8 @@ export default function LightboxModal({
 
   const handleZoomOut = () => {
     setZoom(prev => {
-      const next = Math.max(prev - 0.5, 0.5);
-      if (next === 1) setPosition({ x: 0, y: 0 });
+      const next = Math.max(prev - 0.5, 0.75);
+      if (next <= 1) setPosition({ x: 0, y: 0 });
       return next;
     });
     setActualPixelsMode(false);
@@ -88,7 +86,7 @@ export default function LightboxModal({
     if (actualPixelsMode) {
       handleResetZoom();
     } else {
-      setZoom(2.5); // 100% true native pixels preview
+      setZoom(2.2);
       setPosition({ x: 0, y: 0 });
       setActualPixelsMode(true);
     }
@@ -129,10 +127,64 @@ export default function LightboxModal({
     }
   };
 
+  // Mobile Touch Gestures (Swipe to navigate, drag to pan, double tap to zoom)
+  const handleTouchStart = (e) => {
+    if (e.touches.length === 1) {
+      const touch = e.touches[0];
+      touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+
+      // Double-tap to zoom
+      const now = Date.now();
+      if (now - lastTapRef.current < 300) {
+        if (zoom > 1) {
+          handleResetZoom();
+        } else {
+          setZoom(2);
+        }
+      }
+      lastTapRef.current = now;
+
+      if (zoom > 1) {
+        setIsDragging(true);
+        setDragStart({ x: touch.clientX - position.x, y: touch.clientY - position.y });
+      }
+    }
+  };
+
+  const handleTouchMove = (e) => {
+    if (e.touches.length === 1) {
+      const touch = e.touches[0];
+      if (isDragging && zoom > 1) {
+        setPosition({
+          x: touch.clientX - dragStart.x,
+          y: touch.clientY - dragStart.y,
+        });
+      }
+    }
+  };
+
+  const handleTouchEnd = (e) => {
+    if (isDragging) {
+      setIsDragging(false);
+    }
+    // Handle mobile horizontal swipe when not zoomed
+    if (zoom === 1 && e.changedTouches.length === 1) {
+      const deltaX = e.changedTouches[0].clientX - touchStartRef.current.x;
+      const deltaY = e.changedTouches[0].clientY - touchStartRef.current.y;
+      if (Math.abs(deltaX) > 60 && Math.abs(deltaY) < 50) {
+        if (deltaX < 0 && hasNext) {
+          onNext();
+        } else if (deltaX > 0 && hasPrev) {
+          onPrev();
+        }
+      }
+    }
+  };
+
   const handleDownloadOriginal = () => {
     const link = document.createElement('a');
     link.href = image.url;
-    link.download = `${image.title || 'lossless-photo'}.${(image.format || 'jpg').toLowerCase()}`;
+    link.download = `${image.title || 'high-res-photo'}.${(image.format || 'jpg').toLowerCase()}`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -140,63 +192,61 @@ export default function LightboxModal({
 
   return (
     <div 
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/95 backdrop-blur-2xl select-none"
+      className="fixed inset-0 z-50 flex flex-col justify-between bg-black/95 backdrop-blur-2xl select-none overflow-hidden touch-none"
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
     >
-      {/* Top Floating Control Bar */}
-      <div className="absolute top-0 left-0 right-0 h-18 px-6 flex items-center justify-between z-30 bg-gradient-to-b from-black/80 via-black/40 to-transparent">
+      {/* Top Floating Control Bar - Fully Mobile-Responsive */}
+      <div className="w-full px-3 sm:px-6 py-3 z-30 bg-gradient-to-b from-black/90 via-black/60 to-transparent flex items-center justify-between gap-2">
         
-        {/* Title and Dimensions Badge */}
-        <div className="flex items-center gap-3">
-          <div className="flex flex-col">
-            <span className="text-sm font-bold text-white tracking-wide truncate max-w-xs sm:max-w-md">
-              {image.title}
-            </span>
-            <div className="flex items-center gap-2 text-xs text-slate-400">
-              <span className="text-cyan-400 font-semibold">{image.resolution}</span>
-              <span>•</span>
-              <span>{image.size}</span>
-              <span>•</span>
-              <span className="font-mono">{image.format}</span>
-            </div>
+        {/* Title and Metadata - Responsive Truncation */}
+        <div className="flex-1 min-w-0 pr-2">
+          <h3 className="text-xs sm:text-sm font-bold text-white tracking-wide truncate">
+            {image.title}
+          </h3>
+          <div className="flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-xs text-slate-400 mt-0.5 truncate">
+            <span className="text-cyan-400 font-semibold">{image.resolution}</span>
+            <span>•</span>
+            <span>{image.size}</span>
+            <span className="hidden sm:inline">•</span>
+            <span className="hidden sm:inline font-mono">{image.format}</span>
           </div>
         </div>
 
-        {/* Toolbar Buttons */}
-        <div className="flex items-center gap-2">
+        {/* Action Buttons Toolbar */}
+        <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
           
-          {/* 1:1 Pixel Precision Mode */}
+          {/* 1:1 Pixel Mode (Hidden on very small phones, visible on sm+) */}
           <button
             onClick={handleToggleActualPixels}
-            title="100% 1:1 Actual Pixels View (Inspect raw quality)"
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+            title="100% 1:1 Actual Pixels Preview"
+            className={`hidden md:block px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
               actualPixelsMode
-                ? 'bg-cyan-500 text-black border-cyan-400 shadow-lg shadow-cyan-500/30'
+                ? 'bg-cyan-500 text-black border-cyan-400 shadow-md shadow-cyan-500/30'
                 : 'bg-white/10 hover:bg-white/20 text-slate-200 border-white/10'
             }`}
           >
             1:1 Pixels
           </button>
 
-          {/* Zoom Controls */}
-          <div className="flex items-center bg-white/10 rounded-xl p-1 border border-white/10">
+          {/* Desktop Zoom Slider Group */}
+          <div className="hidden sm:flex items-center bg-white/10 rounded-xl p-0.5 sm:p-1 border border-white/10">
             <button
               onClick={handleZoomOut}
               title="Zoom Out (-)"
-              className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-all"
+              className="p-1 sm:p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-all"
             >
-              <ZoomOut className="w-4 h-4" />
+              <ZoomOut className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </button>
-            <span className="px-2 text-xs font-mono font-medium text-slate-200 min-w-[48px] text-center">
+            <span className="px-1.5 text-[11px] sm:text-xs font-mono font-medium text-slate-200 min-w-[40px] text-center">
               {Math.round(zoom * 100)}%
             </span>
             <button
               onClick={handleZoomIn}
               title="Zoom In (+)"
-              className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-all"
+              className="p-1 sm:p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-all"
             >
-              <ZoomIn className="w-4 h-4" />
+              <ZoomIn className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </button>
           </div>
 
@@ -204,41 +254,41 @@ export default function LightboxModal({
           <button
             onClick={handleRotate}
             title="Rotate 90°"
-            className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 hover:text-white border border-white/10 transition-all"
+            className="p-2 sm:p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 hover:text-white border border-white/10 transition-all"
           >
-            <RotateCw className="w-4 h-4" />
+            <RotateCw className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </button>
 
           {/* Info Toggle */}
           <button
             onClick={() => setShowInfo(prev => !prev)}
-            title="View Metadata Details (I)"
-            className={`p-2 rounded-xl border transition-all ${
+            title="Photo Info"
+            className={`p-2 sm:p-2.5 rounded-xl border transition-all ${
               showInfo
                 ? 'bg-indigo-600 text-white border-indigo-400'
                 : 'bg-white/10 hover:bg-white/20 text-slate-200 hover:text-white border-white/10'
             }`}
           >
-            <Info className="w-4 h-4" />
+            <Info className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </button>
 
-          {/* Download Original Full Quality */}
+          {/* Download Button */}
           <button
             onClick={handleDownloadOriginal}
-            title="Download Lossless Original"
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white text-xs font-semibold shadow-lg shadow-emerald-600/30 transition-all"
+            title="Download Original Master"
+            className="flex items-center gap-1 p-2 sm:px-3 sm:py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-md transition-all active:scale-95"
           >
-            <Download className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Download</span>
+            <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            <span className="hidden md:inline">Download</span>
           </button>
 
-          {/* Close Lightbox */}
+          {/* Close Button - Always prominent and easy to hit on mobile */}
           <button
             onClick={onClose}
-            title="Close Lightbox (Esc)"
-            className="p-2 rounded-xl bg-white/10 hover:bg-red-500 text-slate-200 hover:text-white border border-white/10 transition-all ml-1"
+            title="Close (Esc)"
+            className="p-2 sm:p-2.5 rounded-xl bg-white/15 hover:bg-red-500 text-white border border-white/10 transition-all active:scale-90 ml-0.5"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
         </div>
       </div>
@@ -247,29 +297,32 @@ export default function LightboxModal({
       {hasPrev && (
         <button
           onClick={onPrev}
-          title="Previous Photo (Left Arrow)"
-          className="absolute left-6 top-1/2 -translate-y-1/2 z-30 p-3 rounded-2xl bg-black/60 hover:bg-black/90 text-white border border-white/15 backdrop-blur-md transition-all hover:scale-110 active:scale-95 shadow-xl"
+          title="Previous Photo"
+          className="absolute left-2 sm:left-6 top-1/2 -translate-y-1/2 z-30 p-2 sm:p-3 rounded-full sm:rounded-2xl bg-black/60 hover:bg-black/90 text-white border border-white/15 backdrop-blur-md transition-all active:scale-90 shadow-xl"
         >
-          <ChevronLeft className="w-6 h-6" />
+          <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6" />
         </button>
       )}
 
       {hasNext && (
         <button
           onClick={onNext}
-          title="Next Photo (Right Arrow)"
-          className="absolute right-6 top-1/2 -translate-y-1/2 z-30 p-3 rounded-2xl bg-black/60 hover:bg-black/90 text-white border border-white/15 backdrop-blur-md transition-all hover:scale-110 active:scale-95 shadow-xl"
+          title="Next Photo"
+          className="absolute right-2 sm:right-6 top-1/2 -translate-y-1/2 z-30 p-2 sm:p-3 rounded-full sm:rounded-2xl bg-black/60 hover:bg-black/90 text-white border border-white/15 backdrop-blur-md transition-all active:scale-90 shadow-xl"
         >
-          <ChevronRight className="w-6 h-6" />
+          <ChevronRight className="w-5 h-5 sm:w-6 sm:h-6" />
         </button>
       )}
 
-      {/* Central Viewport Canvas */}
+      {/* Central Viewport Canvas with Touch Gestures */}
       <div 
         ref={containerRef}
         onWheel={handleWheel}
         onMouseDown={handleMouseDown}
-        className={`w-full h-full flex items-center justify-center overflow-hidden p-4 sm:p-12 ${
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        className={`flex-1 w-full h-full flex items-center justify-center overflow-hidden p-2 sm:p-8 ${
           zoom > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
         }`}
       >
@@ -277,40 +330,68 @@ export default function LightboxModal({
           src={image.url}
           alt={image.title}
           draggable={false}
-          className={`max-w-full max-h-full object-contain transition-transform duration-100 ${
-            renderMode === 'crisp' ? 'render-crisp' : 'render-smooth'
-          }`}
+          className="max-w-full max-h-full object-contain transition-transform duration-100 ease-out"
           style={{
             transform: `translate(${position.x}px, ${position.y}px) scale(${zoom}) rotate(${rotation}deg)`,
             transformOrigin: 'center center',
-            imageRendering: renderMode === 'crisp' ? 'crisp-edges' : 'auto',
+            imageRendering: 'crisp-edges',
           }}
         />
       </div>
 
-      {/* Metadata Drawer (Collapsible Right Side) */}
+      {/* Mobile Floating Zoom Dock (Shown at bottom on mobile) */}
+      <div className="sm:hidden w-full pb-3 pt-1 px-4 z-30 flex items-center justify-center gap-3 bg-gradient-to-t from-black/90 to-transparent">
+        <div className="flex items-center bg-white/15 rounded-full px-2 py-1 border border-white/10 backdrop-blur-md">
+          <button
+            onClick={handleZoomOut}
+            className="p-1.5 text-slate-200 active:scale-90"
+          >
+            <ZoomOut className="w-4 h-4" />
+          </button>
+          <span className="px-2 text-xs font-mono font-medium text-white min-w-[44px] text-center">
+            {Math.round(zoom * 100)}%
+          </span>
+          <button
+            onClick={handleZoomIn}
+            className="p-1.5 text-slate-200 active:scale-90"
+          >
+            <ZoomIn className="w-4 h-4" />
+          </button>
+        </div>
+
+        {zoom > 1 && (
+          <button
+            onClick={handleResetZoom}
+            className="px-3 py-1.5 rounded-full bg-white/20 text-white text-xs font-medium backdrop-blur-md"
+          >
+            Reset
+          </button>
+        )}
+      </div>
+
+      {/* Metadata Drawer (Collapsible) */}
       {showInfo && (
-        <div className="absolute top-20 right-6 z-30 w-80 bg-[#0d121c]/95 backdrop-blur-xl border border-white/15 rounded-3xl p-6 shadow-2xl animate-in slide-in-from-right duration-200">
-          <div className="flex items-center justify-between pb-4 border-b border-white/10 mb-4">
-            <h4 className="text-sm font-bold text-white flex items-center gap-2">
-              <Camera className="w-4 h-4 text-indigo-400" />
-              Photo Specifications
+        <div className="absolute top-16 right-3 sm:right-6 z-40 w-[90vw] max-w-xs bg-[#0d121c]/95 backdrop-blur-2xl border border-white/15 rounded-2xl p-5 shadow-2xl animate-in fade-in duration-150">
+          <div className="flex items-center justify-between pb-3 border-b border-white/10 mb-3">
+            <h4 className="text-xs font-bold text-white flex items-center gap-2">
+              <Camera className="w-3.5 h-3.5 text-indigo-400" />
+              Specifications
             </h4>
             <button
               onClick={() => setShowInfo(false)}
-              className="text-slate-400 hover:text-white"
+              className="p-1 text-slate-400 hover:text-white"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          <div className="space-y-3.5 text-xs">
+          <div className="space-y-3 text-xs">
             <div>
               <span className="text-slate-400 block text-[10px] uppercase font-semibold">Title</span>
               <span className="text-slate-200 font-medium">{image.title}</span>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-2">
               <div>
                 <span className="text-slate-400 block text-[10px] uppercase font-semibold">Resolution</span>
                 <span className="text-cyan-400 font-semibold">{image.resolution}</span>
@@ -321,40 +402,22 @@ export default function LightboxModal({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-2">
               <div>
                 <span className="text-slate-400 block text-[10px] uppercase font-semibold">Aspect Ratio</span>
                 <span className="text-slate-200 font-medium">{image.aspectRatio}</span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[10px] uppercase font-semibold">Format</span>
-                <span className="text-slate-200 font-medium">{image.format}</span>
+                <span className="text-slate-400 block text-[10px] uppercase font-semibold">Category</span>
+                <span className="text-slate-200 font-medium">{image.category}</span>
               </div>
             </div>
-
-            <div>
-              <span className="text-slate-400 block text-[10px] uppercase font-semibold">Camera Profile</span>
-              <span className="text-slate-300 font-medium">{image.camera || 'Standard RGB Profile'}</span>
-            </div>
-
-            {image.tags && image.tags.length > 0 && (
-              <div>
-                <span className="text-slate-400 block text-[10px] uppercase font-semibold mb-1.5">Tags</span>
-                <div className="flex flex-wrap gap-1">
-                  {image.tags.map((tag, i) => (
-                    <span key={i} className="px-2 py-0.5 rounded-md bg-white/5 text-slate-300 border border-white/5 text-[10px]">
-                      #{tag}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
         </div>
       )}
 
-      {/* Bottom Floating Hint Bar */}
-      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 px-4 py-2 rounded-full bg-black/60 backdrop-blur-md border border-white/10 text-[11px] text-slate-400 flex items-center gap-3">
+      {/* Desktop Keyboard Hints (Hidden on mobile) */}
+      <div className="hidden sm:flex absolute bottom-4 left-1/2 -translate-x-1/2 z-20 px-4 py-2 rounded-full bg-black/60 backdrop-blur-md border border-white/10 text-[11px] text-slate-400 items-center gap-3">
         <span><kbd className="px-1.5 py-0.5 rounded bg-white/10 text-white font-mono">Drag</kbd> to Pan</span>
         <span>•</span>
         <span><kbd className="px-1.5 py-0.5 rounded bg-white/10 text-white font-mono">Scroll</kbd> to Zoom</span>
