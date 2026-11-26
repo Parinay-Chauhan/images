@@ -1,0 +1,63 @@
+import React, { useState } from 'react';
+import LightboxModal from './components/LightboxModal';
+import { realImages } from './data/realImages';
+
+export default function App() {
+  const [images] = useState(realImages);
+  const [activeLightboxImage, setActiveLightboxImage] = useState(null);
+
+  const currentIndex = activeLightboxImage 
+    ? images.findIndex(img => img.id === activeLightboxImage.id) 
+    : -1;
+
+  const handleNextLightbox = () => {
+    if (currentIndex >= 0 && currentIndex < images.length - 1) {
+      setActiveLightboxImage(images[currentIndex + 1]);
+    }
+  };
+
+  const handlePrevLightbox = () => {
+    if (currentIndex > 0) {
+      setActiveLightboxImage(images[currentIndex - 1]);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#07090e] text-slate-100 p-4 sm:p-6 lg:p-8">
+      {/* Pure Image Showcase - No Headers, No Extra Bars */}
+      <main className="max-w-7xl mx-auto">
+        <div className="columns-1 sm:columns-2 lg:columns-3 gap-6 space-y-6">
+          {images.map((image) => (
+            <div key={image.id} className="break-inside-avoid">
+              <div 
+                onClick={() => setActiveLightboxImage(image)}
+                className="group relative rounded-2xl overflow-hidden bg-[#0c101a] border border-white/5 hover:border-white/20 cursor-pointer transition-all duration-300 hover:shadow-2xl"
+              >
+                {/* Native lossless image */}
+                <img
+                  src={image.url}
+                  alt={image.title}
+                  loading="lazy"
+                  className="w-full h-auto object-cover transition-transform duration-500 group-hover:scale-[1.01]"
+                  style={{ imageRendering: 'crisp-edges' }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      </main>
+
+      {/* Lightbox Modal on Click */}
+      <LightboxModal
+        image={activeLightboxImage}
+        onClose={() => setActiveLightboxImage(null)}
+        onNext={handleNextLightbox}
+        onPrev={handlePrevLightbox}
+        hasNext={currentIndex < images.length - 1}
+        hasPrev={currentIndex > 0}
+        renderMode="crisp"
+        setRenderMode={() => {}}
+      />
+    </div>
+  );
+}
