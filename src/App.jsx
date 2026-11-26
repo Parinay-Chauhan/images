@@ -24,20 +24,21 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#07090e] text-slate-100 p-4 sm:p-6 lg:p-8">
-      {/* Pure Image Showcase - No Headers, No Extra Bars */}
+      {/* Pure Image Showcase - Lightning-fast async rendering */}
       <main className="max-w-7xl mx-auto">
         <div className="columns-1 sm:columns-2 lg:columns-3 gap-6 space-y-6">
-          {images.map((image) => (
+          {images.map((image, idx) => (
             <div key={image.id} className="break-inside-avoid">
               <div 
                 onClick={() => setActiveLightboxImage(image)}
                 className="group relative rounded-2xl overflow-hidden bg-[#0c101a] border border-white/5 hover:border-white/20 cursor-pointer transition-all duration-300 hover:shadow-2xl"
               >
-                {/* Native lossless image */}
+                {/* Instant High-DPI preview */}
                 <img
-                  src={image.url}
+                  src={image.thumbUrl || image.url}
                   alt={image.title}
-                  loading="lazy"
+                  fetchPriority={idx < 4 ? "high" : "auto"}
+                  decoding="async"
                   className="w-full h-auto object-cover transition-transform duration-500 group-hover:scale-[1.01]"
                   style={{ imageRendering: 'crisp-edges' }}
                 />
@@ -47,7 +48,7 @@ export default function App() {
         </div>
       </main>
 
-      {/* Lightbox Modal on Click */}
+      {/* Lightbox Modal on Click - Loads Raw 100% Master Resolution */}
       <LightboxModal
         image={activeLightboxImage}
         onClose={() => setActiveLightboxImage(null)}
