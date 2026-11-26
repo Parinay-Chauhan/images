@@ -1,10 +1,53 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import Lenis from 'lenis';
 import LightboxModal from './components/LightboxModal';
 import { realImages } from './data/realImages';
 
 export default function App() {
   const [images] = useState(realImages);
   const [activeLightboxImage, setActiveLightboxImage] = useState(null);
+  const lenisRef = useRef(null);
+
+  // Initialize Lenis Buttery-Smooth Scroll
+  useEffect(() => {
+    const lenis = new Lenis({
+      duration: 1.2,
+      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+      orientation: 'vertical',
+      gestureOrientation: 'vertical',
+      smoothWheel: true,
+      wheelMultiplier: 1.1,
+      touchMultiplier: 1.8,
+      infinite: false,
+    });
+
+    lenisRef.current = lenis;
+
+    function raf(time) {
+      lenis.raf(time);
+      requestAnimationFrame(raf);
+    }
+
+    const rafId = requestAnimationFrame(raf);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      lenis.destroy();
+    };
+  }, []);
+
+  // Pause smooth scroll when Lightbox modal is open
+  useEffect(() => {
+    if (lenisRef.current) {
+      if (activeLightboxImage) {
+        lenisRef.current.stop();
+        document.body.style.overflow = 'hidden';
+      } else {
+        lenisRef.current.start();
+        document.body.style.overflow = '';
+      }
+    }
+  }, [activeLightboxImage]);
 
   const currentIndex = activeLightboxImage 
     ? images.findIndex(img => img.id === activeLightboxImage.id) 
@@ -24,7 +67,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#07090e] text-slate-100 p-2 sm:p-6 lg:p-8">
-      {/* Pure Image Showcase - Fully Mobile Responsive Masonry */}
+      {/* Pure Image Showcase - Fully Mobile Responsive Masonry with Smooth Scroll */}
       <main className="max-w-7xl mx-auto">
         <div className="columns-1 sm:columns-2 lg:columns-3 gap-3 sm:gap-6 space-y-3 sm:space-y-6">
           {images.map((image, idx) => (
